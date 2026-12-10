@@ -1,46 +1,10 @@
-name: Build jar
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-env:
-  PROJ_DIR: source/proj
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Unzip project
-        run: unzip -q -o exosware-fixed2.zip -x ".github/*"
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Remap sources to Yarn names
-        working-directory: ${{ env.PROJ_DIR }}
-        run: python3 tools/remap_sources.py
-
       - name: Build
+        shell: bash
         working-directory: ${{ env.PROJ_DIR }}
         run: |
           chmod +x gradlew
-          ./gradlew build --stacktrace --no-daemon
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: exosware-jar
-          path: |
-            ${{ env.PROJ_DIR }}/build/libs/*.jar
-            !${{ env.PROJ_DIR }}/build/libs/*-sources.jar
+          ./gradlew build --no-daemon --console=plain > build.log 2>&1 || {
+            echo "=========== ERRORS ==========="
+            grep -n -A12 -E "FAILURE:|What went wrong|error:|Could not|Execution failed" build.log | head -n 80
+            exit 1
+          }

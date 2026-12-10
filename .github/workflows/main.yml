@@ -1,47 +1,46 @@
-name: Build Fabric JAR
+name: Build jar
 
 on:
-  workflow_dispatch:
   push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  PROJ_DIR: source/proj
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -q -o exosware-fixed2.zip -x ".github/*"
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Extract ZIP
-        run: |
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "No ZIP file found"
-            ls -la
-            exit 1
-          fi
-          mkdir -p source
-          unzip -q "$ZIP_FILE" -d source
-
-      - name: Build project
-        run: |
-          GRADLEW=$(find source -type f -name gradlew | head -n 1)
-          if [ -z "$GRADLEW" ]; then
-            echo "gradlew not found"
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$GRADLEW")
-          cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew build --no-daemon
-
-      - name: Upload JAR
-        uses: actions/upload-artifact@v4
+      - uses: actions/setup-python@v5
         with:
-          name: Fabric-JAR
-          path: source/**/build/libs/*.jar
-          if-no-files-found: error
+          python-version: '3.12'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Remap sources to Yarn names
+        working-directory: ${{ env.PROJ_DIR }}
+        run: python3 tools/remap_sources.py
+
+      - name: Build
+        working-directory: ${{ env.PROJ_DIR }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build --stacktrace --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exosware-jar
+          path: |
+            ${{ env.PROJ_DIR }}/build/libs/*.jar
+            !${{ env.PROJ_DIR }}/build/libs/*-sources.jar
